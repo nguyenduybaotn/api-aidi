@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AIDI API Monitor — Real-time</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --panel-2: #162032; --border: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; --info: #818cf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); font-size: 13px; min-height: 100vh; }
+  button, input, select { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+
+  /* Login Overlay */
+  .auth-wrap { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+  .auth-card { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+  .auth-card h1 { font-size: 20px; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+  .auth-card p { color: var(--muted); font-size: 12.5px; margin-bottom: 18px; line-height: 1.5; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .field input { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; outline: none; }
+  .field input:focus { border-color: var(--accent); }
+  .btn { background: var(--accent); color: #0b1120; border: none; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; transition: opacity .15s; }
+  .btn:hover { opacity: .9; }
+  .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); font-weight: 500; }
+  .btn-ghost:hover { background: #26354d; }
+  .btn-danger { background: rgba(239,68,68,.16); color: #fca5a5; border: 1px solid rgba(239,68,68,.35); }
+  .auth-err { margin-top: 12px; color: #fca5a5; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.3); padding: 8px 10px; border-radius: 8px; font-size: 12px; }
+
+  /* Layout */
+  header { position: sticky; top: 0; z-index: 20; background: rgba(15,23,42,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand h1 { font-size: 16px; font-weight: 700; }
+  .badge-live { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 600; background: rgba(34,197,94,.14); color: #86efac; border: 1px solid rgba(34,197,94,.3); }
+  .badge-live.off { background: rgba(239,68,68,.14); color: #fca5a5; border-color: rgba(239,68,68,.3); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: pulse 1.5s infinite; }
+  .badge-live.off .dot { animation: none; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  .tabs { display: flex; gap: 6px; }
+  .tab { background: transparent; border: 1px solid transparent; padding: 6px 12px; border-radius: 8px; color: var(--muted); cursor: pointer; font-weight: 600; }
+  .tab.active { background: var(--panel); border-color: var(--border); color: var(--accent); }
+  .head-actions { display: flex; align-items: center; gap: 8px; }
+
+  main { max-width: 1500px; margin: 0 auto; padding: 16px 20px 32px; display: flex; flex-direction: column; gap: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .kpi .lbl { color: var(--muted); font-size: 11.5px; margin-bottom: 6px; }
+  .kpi .val { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .kpi .sub { color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .val.ok { color: #86efac; } .val.err { color: #fca5a5; } .val.accent { color: var(--accent); }
+
+  .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .card-head { padding: 11px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; background: var(--panel-2); }
+  .card-head h2 { font-size: 13px; font-weight: 600; }
+  .card-body { padding: 12px 14px; }
+
+  .chart-wrap { width: 100%; height: 185px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .filters input, .filters select { background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; font-size: 12px; outline: none; }
+  .filters input:focus, .filters select:focus { border-color: var(--accent); }
+
+  .table-wrap { overflow: auto; max-height: 520px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(51,65,85,.6); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-weight: 600; z-index: 2; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: rgba(56,189,248,.07); }
+  td.path { max-width: 380px; overflow: hidden; text-overflow: ellipsis; font-family: Consolas, monospace; color: #cbd5e1; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .m-badge { display: inline-block; min-width: 54px; text-align: center; padding: 2px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 700; font-family: Consolas, monospace; }
+  .m-GET { background: rgba(56,189,248,.16); color: #7dd3fc; }
+  .m-POST { background: rgba(34,197,94,.16); color: #86efac; }
+  .m-PUT { background: rgba(245,158,11,.16); color: #fcd34d; }
+  .m-DELETE { background: rgba(239,68,68,.16); color: #fca5a5; }
+  .m-OTHER { background: rgba(148,163,184,.16); color: #cbd5e1; }
+
+  .s-badge { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .s-2 { background: rgba(34,197,94,.15); color: #86efac; }
+  .s-3 { background: rgba(129,140,248,.15); color: #c7d2fe; }
+  .s-4 { background: rgba(245,158,11,.18); color: #fcd34d; }
+  .s-5 { background: rgba(239,68,68,.2); color: #fca5a5; }
+  .empty { text-align: center; padding: 28px; color: var(--muted); }
+  .pager { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+
+  /* Modal */
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+  .modal { width: 100%; max-width: 680px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: 0 25px 60px rgba(0,0,0,.5); }
+  .detail-grid { display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; font-size: 12.5px; }
+  .detail-grid .k { color: var(--muted); }
+  .detail-grid .v { font-family: Consolas, monospace; word-break: break-all; color: #f1f5f9; }
+
+  @media (max-width: 980px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Auth Screen -->
+<div id="authScreen" class="auth-wrap">
+  <div class="auth-card">
+    <h1><span>&#9673;</span> AIDI API Monitor</h1>
+    <p>Trang giám sát lưu lượng API theo thời gian thực (chỉ cho phép truy cập từ mạng LAN nội bộ). Vui lòng nhập <strong>X-API-KEY</strong> để tiếp tục.</p>
+    <div class="field">
+      <label for="apiKeyInput">X-API-KEY</label>
+      <input id="apiKeyInput" type="password" placeholder="Nhập API Key hợp lệ..." autocomplete="off" />
+    </div>
+    <div style="margin-top:14px;display:flex;gap:8px;">
+      <button id="btnLogin" class="btn" style="flex:1;">Kết nối Monitor</button>
+    </div>
+    <div id="authError" class="auth-err hidden"></div>
+  </div>
+</div>
+
+<!-- Dashboard -->
+<div id="app" class="hidden">
+  <header>
+    <div class="brand">
+      <h1>AIDI API Monitor</h1>
+      <span id="liveBadge" class="badge-live off"><span class="dot"></span><span id="liveText">Đang kết nối...</span></span>
+    </div>
+    <div class="tabs">
+      <button id="tabLive" class="tab active">Thời gian thực (Live)</button>
+      <button id="tabHistory" class="tab">Lịch sử (SQL Server)</button>
+    </div>
+    <div class="head-actions">
+      <button id="btnPause" class="btn btn-ghost">Tạm dừng</button>
+      <button id="btnLogout" class="btn btn-danger">Đổi API Key</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Live View -->
+    <section id="viewLive" style="display:flex;flex-direction:column;gap:14px;">
+      <div class="kpis">
+        <div class="kpi"><div class="lbl">Tổng Request (phiên hiện tại)</div><div id="kpiTotal" class="val accent">0</div><div class="sub">Từ lúc IIS app khởi động</div></div>
+        <div class="kpi"><div class="lbl">Lưu lượng / phút (RPM)</div><div id="kpiRpm" class="val ok">0</div><div class="sub">60 giây gần nhất</div></div>
+        <div class="kpi"><div class="lbl">Tỷ lệ lỗi (4xx / 5xx)</div><div id="kpiErrRate" class="val err">0%</div><div id="kpiErrCount" class="sub">0 request lỗi</div></div>
+        <div class="kpi"><div class="lbl">Độ trễ trung bình</div><div id="kpiAvgMs" class="val">0 ms</div><div id="kpiSubs" class="sub">1 kết nối đang xem</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Lưu lượng 60 giây gần nhất</h2>
+            <span style="font-size:11px;color:var(--muted);">Xanh: Thành công &bull; Đỏ: Lỗi (4xx/5xx)</span>
+          </div>
+          <div class="card-body"><svg id="liveChart" class="chart-wrap" viewBox="0 0 600 185" preserveAspectRatio="none"></svg></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Top Endpoints (Live buffer)</h2></div>
+          <div class="table-wrap" style="max-height:208px;">
+            <table>
+              <thead><tr><th>Endpoint</th><th style="text-align:right">Gọi</th><th style="text-align:right">Lỗi</th><th style="text-align:right">TB (ms)</th></tr></thead>
+              <tbody id="topEndpointsBody"><tr><td colspan="4" class="empty">Chưa có dữ liệu</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Luồng Request trực tiếp</h2>
+          <div class="filters">
+            <select id="liveMethod"><option value="">Tất cả Method</option><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select>
+            <select id="liveStatus"><option value="">Tất cả Status</option><option value="2xx">2xx OK</option><option value="4xx">4xx Client Error</option><option value="5xx">5xx Server Error</option><option value="err">Tất cả lỗi (4xx/5xx)</option></select>
+            <input id="liveKeyword" type="text" placeholder="Lọc Path / IP / TraceId..." style="width:220px;" />
+            <button id="btnClearLive" class="btn btn-ghost">Xóa màn hình</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Thời gian</th><th>Method</th><th>Path</th><th>Status</th><th style="text-align:right">Thời gian xử lý</th><th>Client IP</th><th>Caller</th><th>TraceId</th></tr></thead>
+            <tbody id="liveTableBody"><tr><td colspan="8" class="empty">Đang chờ request API...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- History View -->
+    <section id="viewHistory" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+      <div class="kpis">
+        <div class="kpi"><div class="lbl">Tổng Request (SQL)</div><div id="hTotal" class="val accent">0</div><div id="hRangeLbl" class="sub">24 giờ qua</div></div>
+        <div class="kpi"><div class="lbl">Request lỗi (4xx/5xx)</div><div id="hErrors" class="val err">0</div><div id="hErr5xx" class="sub">0 lỗi 5xx</div></div>
+        <div class="kpi"><div class="lbl">Độ trễ trung bình</div><div id="hAvgMs" class="val">0 ms</div><div id="hMaxMs" class="sub">Max: 0 ms</div></div>
+        <div class="kpi"><div class="lbl">Lưu trữ SQL Server</div><div class="val ok" style="font-size:18px;">API_RequestLog</div><div class="sub">Tự dọn log &gt; 30 ngày</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Lưu lượng theo giờ</h2>
+            <select id="histRange" style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;">
+              <option value="today">Hôm nay</option>
+              <option value="24h" selected>24 giờ qua</option>
+              <option value="7d">7 ngày qua</option>
+              <option value="30d">30 ngày qua</option>
+            </select>
+          </div>
+          <div class="card-body"><svg id="histChart" class="chart-wrap" viewBox="0 0 600 185" preserveAspectRatio="none"></svg></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Top Endpoints (SQL Server)</h2></div>
+          <div class="table-wrap" style="max-height:208px;">
+            <table>
+              <thead><tr><th>Endpoint</th><th style="text-align:right">Gọi</th><th style="text-align:right">Lỗi</th><th style="text-align:right">TB (ms)</th></tr></thead>
+              <tbody id="histTopBody"><tr><td colspan="4" class="empty">Chưa có dữ liệu</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Tra cứu lịch sử Request</h2>
+          <div class="filters">
+            <input id="hFrom" type="datetime-local" />
+            <input id="hTo" type="datetime-local" />
+            <select id="hMethod"><option value="">Tất cả Method</option><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select>
+            <select id="hStatus"><option value="">Tất cả Status</option><option value="2xx">2xx</option><option value="4xx">4xx</option><option value="5xx">5xx</option><option value="err">4xx/5xx</option></select>
+            <input id="hKeyword" type="text" placeholder="Path / TraceId / IP / Caller..." style="width:200px;" />
+            <button id="btnSearchHist" class="btn">Tìm kiếm</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Thời gian</th><th>Method</th><th>Path</th><th>Status</th><th style="text-align:right">Thời gian xử lý</th><th>Client IP</th><th>Caller</th><th>TraceId</th></tr></thead>
+            <tbody id="histTableBody"><tr><td colspan="8" class="empty">Bấm "Tìm kiếm" hoặc mở tab để tải dữ liệu.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span id="hPagerInfo">Trang 1</span>
+          <div style="display:flex;gap:6px;">
+            <button id="btnPrevPage" class="btn btn-ghost">Trước</button>
+            <button id="btnNextPage" class="btn btn-ghost">Sau</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Detail Modal -->
+<div id="detailModal" class="modal-bg hidden">
+  <div class="modal">
+    <div class="card-head">
+      <h2>Chi tiết Request</h2>
+      <button id="btnCloseModal" class="btn btn-ghost" style="padding:4px 10px;">Đóng</button>
+    </div>
+    <div class="card-body">
+      <div id="detailContent" class="detail-grid"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEY_STORAGE = 'aidi_monitor_apikey';
+  let apiKey = sessionStorage.getItem(KEY_STORAGE) || '';
+  let liveLogs = [];
+  let totalReq = 0, totalErr = 0, totalDur = 0, activeSubs = 1;
+  let paused = false;
+  let streamAbort = null;
+  let histPage = 1, histTotalPages = 1;
+  let secBuckets = new Array(60).fill(null).map(() => ({ ok: 0, err: 0 }));
+  let currentSecEpoch = Math.floor(Date.now() / 1000);
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtTime = iso => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d)) return String(iso);
+    return d.toLocaleTimeString('vi-VN', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3,'0');
+  };
+  const fmtDateTime = iso => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d)) return String(iso);
+    return d.toLocaleDateString('vi-VN') + ' ' + d.toLocaleTimeString('vi-VN', { hour12: false });
+  };
+  const methodBadge = m => {
+    const cls = ['GET','POST','PUT','DELETE'].includes(m) ? `m-${m}` : 'm-OTHER';
+    return `<span class="m-badge ${cls}">${esc(m)}</span>`;
+  };
+  const statusBadge = s => {
+    const g = s >= 500 ? 5 : s >= 400 ? 4 : s >= 300 ? 3 : 2;
+    return `<span class="s-badge s-${g}">${esc(s)}</span>`;
+  };
+
+  async function apiGet(url) {
+    const res = await fetch(url, { headers: { 'X-API-KEY': apiKey, 'Accept': 'application/json' } });
+    if (res.status === 401) throw new Error('API Key không hợp lệ hoặc đã bị vô hiệu hóa (401).');
+    if (res.status === 403) throw new Error('Truy cập bị từ chối: chỉ cho phép từ mạng LAN nội bộ (403).');
+    if (!res.ok) throw new Error(`Lỗi máy chủ (${res.status})`);
+    return res.json();
+  }
+
+  function advanceBuckets() {
+    const now = Math.floor(Date.now() / 1000);
+    const diff = Math.min(60, Math.max(0, now - currentSecEpoch));
+    if (diff > 0) {
+      for (let i = 0; i < diff; i++) {
+        secBuckets.shift();
+        secBuckets.push({ ok: 0, err: 0 });
+      }
+      currentSecEpoch = now;
+    }
+  }
+
+  function recordIntoBucket(entry) {
+    advanceBuckets();
+    const age = currentSecEpoch - Math.floor(new Date(entry.timestampUtc).getTime() / 1000);
+    if (age >= 0 && age < 60) {
+      const idx = 59 - age;
+      if (entry.statusCode >= 400) secBuckets[idx].err++;
+      else secBuckets[idx].ok++;
+    }
+  }
+
+  function renderBarChart(svgEl, data) {
+    const W = 600, H = 185, padB = 18, padT = 10;
+    const maxVal = Math.max(1, ...data.map(d => d.ok + d.err));
+    const step = W / Math.max(1, data.length);
+    const barW = Math.max(2, step - 2);
+    let html = `<line x1="0" y1="${H - padB}" x2="${W}" y2="${H - padB}" stroke="#334155" stroke-width="1"/>`;
+    data.forEach((d, i) => {
+      const x = i * step + 1;
+      const okH = (d.ok / maxVal) * (H - padB - padT);
+      const errH = (d.err / maxVal) * (H - padB - padT);
+      const yOk = H - padB - okH;
+      const yErr = yOk - errH;
+      if (okH > 0) html += `<rect x="${x.toFixed(1)}" y="${yOk.toFixed(1)}" width="${barW.toFixed(1)}" height="${okH.toFixed(1)}" rx="1.5" fill="#38bdf8" opacity="0.88"><title>${esc(d.label || '')} OK: ${d.ok}</title></rect>`;
+      if (errH > 0) html += `<rect x="${x.toFixed(1)}" y="${yErr.toFixed(1)}" width="${barW.toFixed(1)}" height="${errH.toFixed(1)}" rx="1.5" fill="#ef4444"><title>${esc(d.label || '')} Lỗi: ${d.err}</title></rect>`;
+    });
+    html += `<text x="2" y="12" fill="#94a3b8" font-size="10">Max: ${maxVal}</text>`;
+    svgEl.innerHTML = html;
+  }
+
+  function updateKpisAndTop() {
+    advanceBuckets();
+    const rpm = secBuckets.reduce((a, b) => a + b.ok + b.err, 0);
+    $('kpiTotal').textContent = totalReq.toLocaleString('vi-VN');
+    $('kpiRpm').textContent = rpm.toLocaleString('vi-VN');
+    $('kpiErrRate').textContent = (totalReq > 0 ? (totalErr * 100 / totalReq).toFixed(2) : '0') + '%';
+    $('kpiErrCount').textContent = `${totalErr.toLocaleString('vi-VN')} request lỗi`;
+    $('kpiAvgMs').textContent = `${totalReq > 0 ? (totalDur / totalReq).toFixed(1) : '0'} ms`;
+    $('kpiSubs').textContent = `${activeSubs} kết nối đang xem`;
+
+    renderBarChart($('liveChart'), secBuckets.map((b, i) => ({ ok: b.ok, err: b.err, label: `-${59 - i}s` })));
+
+    const map = new Map();
+    for (const l of liveLogs) {
+      const key = `${l.method} ${l.path}`;
+      const g = map.get(key) || { ep: key, count: 0, err: 0, sum: 0 };
+      g.count++; if (l.statusCode >= 400) g.err++; g.sum += l.durationMs;
+      map.set(key, g);
+    }
+    const tops = [...map.values()].sort((a, b) => b.count - a.count).slice(0, 10);
+    $('topEndpointsBody').innerHTML = tops.length
+      ? tops.map(t => `<tr><td class="path" title="${esc(t.ep)}">${esc(t.ep)}</td><td class="num">${t.count}</td><td class="num" style="color:${t.err?'#fca5a5':'#94a3b8'}">${t.err}</td><td class="num">${(t.sum/t.count).toFixed(1)}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty">Chưa có dữ liệu</td></tr>';
+  }
+
+  function matchLiveFilter(l) {
+    const m = $('liveMethod').value;
+    const s = $('liveStatus').value;
+    const kw = $('liveKeyword').value.trim().toLowerCase();
+    if (m && l.method !== m) return false;
+    if (s === '2xx' && (l.statusCode < 200 || l.statusCode > 299)) return false;
+    if (s === '4xx' && (l.statusCode < 400 || l.statusCode > 499)) return false;
+    if (s === '5xx' && (l.statusCode < 500 || l.statusCode > 599)) return false;
+    if (s === 'err' && l.statusCode < 400) return false;
+    if (kw && !(`${l.path} ${l.clientIp || ''} ${l.traceId || ''} ${l.callerName || ''}`.toLowerCase().includes(kw))) return false;
+    return true;
+  }
+
+  function renderLiveTable() {
+    const filtered = liveLogs.filter(matchLiveFilter).slice(0, 200);
+    $('liveTableBody').innerHTML = filtered.length
+      ? filtered.map((l, idx) => `
+        <tr data-src="live" data-idx="${idx}">
+          <td>${fmtTime(l.timestampLocal)}</td>
+          <td>${methodBadge(l.method)}</td>
+          <td class="path" title="${esc(l.path + (l.queryString || ''))}">${esc(l.path)}${l.queryString ? `<span style="color:#64748b">${esc(l.queryString)}</span>` : ''}</td>
+          <td>${statusBadge(l.statusCode)}</td>
+          <td class="num">${l.durationMs} ms</td>
+          <td>${esc(l.clientIp || '')}</td>
+          <td>${esc(l.callerName || l.authType || '')}</td>
+          <td style="font-family:Consolas,monospace;color:#94a3b8;">${esc((l.traceId || '').slice(0, 18))}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="8" class="empty">Không có request khớp bộ lọc</td></tr>';
+    $('liveTableBody').querySelectorAll('tr[data-idx]').forEach(tr => {
+      tr.onclick = () => showDetail(filtered[Number(tr.dataset.idx)]);
+    });
+  }
+
+  function showDetail(l) {
+    if (!l) return;
+    const rows = [
+      ['Thời gian (Local)', fmtDateTime(l.timestampLocal)],
+      ['Method', l.method],
+      ['Path', l.path],
+      ['QueryString', l.queryString || '(trống)'],
+      ['StatusCode', l.statusCode],
+      ['Thời gian xử lý', `${l.durationMs} ms`],
+      ['TraceId', l.traceId],
+      ['Client IP', l.clientIp || ''],
+      ['Auth Type', l.authType || ''],
+      ['Caller Name', l.callerName || ''],
+      ['Masked API Key', l.maskedApiKey || ''],
+      ['User-Agent', l.userAgent || '']
+    ];
+    $('detailContent').innerHTML = rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${esc(v)}</div>`).join('');
+    $('detailModal').classList.remove('hidden');
+  }
+
+  async function startStream() {
+    if (streamAbort) streamAbort.abort();
+    streamAbort = new AbortController();
+    const badge = $('liveBadge'), txt = $('liveText');
+    try {
+      const res = await fetch('/api/monitor/stream', {
+        headers: { 'X-API-KEY': apiKey },
+        signal: streamAbort.signal
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      badge.classList.remove('off');
+      txt.textContent = 'LIVE';
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const parts = buf.split('\n\n');
+        buf = parts.pop() || '';
+        for (const chunk of parts) {
+          const dataLine = chunk.split('\n').find(x => x.startsWith('data: '));
+          const evLine = chunk.split('\n').find(x => x.startsWith('event: '));
+          if (evLine?.includes('request') && dataLine) {
+            const entry = JSON.parse(dataLine.slice(6));
+            totalReq++; totalDur += entry.durationMs; if (entry.statusCode >= 400) totalErr++;
+            recordIntoBucket(entry);
+            if (!paused) {
+              liveLogs.unshift(entry);
+              if (liveLogs.length > 500) liveLogs.pop();
+              renderLiveTable();
+            }
+            updateKpisAndTop();
+          }
+        }
+      }
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      badge.classList.add('off');
+      txt.textContent = 'Mất kết nối — thử lại...';
+      setTimeout(() => { if (apiKey) startStream(); }, 3000);
+    }
+  }
+
+  async function initDashboard() {
+    const snap = await apiGet('/api/monitor/snapshot?take=200');
+    const d = snap.data;
+    totalReq = d.totalRequests || 0;
+    totalErr = d.totalErrors || 0;
+    totalDur = Math.round((d.avgDurationMs || 0) * totalReq);
+    activeSubs = d.activeSubscribers || 1;
+    liveLogs = d.recentLogs || [];
+    secBuckets = new Array(60).fill(null).map(() => ({ ok: 0, err: 0 }));
+    currentSecEpoch = Math.floor(Date.now() / 1000);
+    liveLogs.forEach(recordIntoBucket);
+
+    $('authScreen').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    updateKpisAndTop();
+    renderLiveTable();
+    startStream();
+  }
+
+  async function loadHistory(page = 1) {
+    histPage = page;
+    const range = $('histRange').value;
+    const [sumRes, histRes] = await Promise.all([
+      apiGet(`/api/monitor/summary?range=${encodeURIComponent(range)}`),
+      apiGet('/api/monitor/history?' + new URLSearchParams({
+        fromDate: $('hFrom').value || '',
+        toDate: $('hTo').value || '',
+        method: $('hMethod').value || '',
+        statusGroup: $('hStatus').value || '',
+        keyword: $('hKeyword').value.trim(),
+        pageIndex: page,
+        pageSize: 50
+      }))
+    ]);
+
+    const sd = sumRes.data;
+    const kpi = sd.kpi || {};
+    $('hTotal').textContent = (kpi.TotalRequests ?? kpi.totalRequests ?? 0).toLocaleString('vi-VN');
+    $('hErrors').textContent = (kpi.TotalErrors ?? kpi.totalErrors ?? 0).toLocaleString('vi-VN');
+    $('hErr5xx').textContent = `${kpi.TotalServerErrors ?? kpi.totalServerErrors ?? 0} lỗi 5xx`;
+    $('hAvgMs').textContent = `${Number(kpi.AvgDurationMs ?? kpi.avgDurationMs ?? 0).toFixed(1)} ms`;
+    $('hMaxMs').textContent = `Max: ${kpi.MaxDurationMs ?? kpi.maxDurationMs ?? 0} ms`;
+    $('hRangeLbl').textContent = { today: 'Hôm nay', '24h': '24 giờ qua', '7d': '7 ngày qua', '30d': '30 ngày qua' }[range] || range;
+
+    renderBarChart($('histChart'), (sd.timeline || []).map(x => ({
+      ok: Math.max(0, (x.Count ?? x.count ?? 0) - (x.ErrorCount ?? x.errorCount ?? 0)),
+      err: x.ErrorCount ?? x.errorCount ?? 0,
+      label: x.Bucket ?? x.bucket ?? ''
+    })));
+
+    const tops = sd.topEndpoints || [];
+    $('histTopBody').innerHTML = tops.length
+      ? tops.map(t => `<tr><td class="path" title="${esc(t.Endpoint ?? t.endpoint)}">${esc(t.Endpoint ?? t.endpoint)}</td><td class="num">${t.Count ?? t.count}</td><td class="num" style="color:${(t.ErrorCount??t.errorCount)?'#fca5a5':'#94a3b8'}">${t.ErrorCount ?? t.errorCount}</td><td class="num">${Number(t.AvgMs ?? t.avgMs ?? 0).toFixed(1)}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty">Chưa có dữ liệu</td></tr>';
+
+    const hd = histRes.data;
+    const items = hd.items || [];
+    histTotalPages = hd.totalPages || 1;
+    $('hPagerInfo').textContent = `Trang ${hd.pageIndex} / ${Math.max(1, histTotalPages)} (Tổng: ${hd.totalCount} bản ghi)`;
+    $('histTableBody').innerHTML = items.length
+      ? items.map((l, idx) => `
+        <tr data-idx="${idx}">
+          <td>${fmtDateTime(l.timestampLocal)}</td>
+          <td>${methodBadge(l.method)}</td>
+          <td class="path" title="${esc(l.path + (l.queryString || ''))}">${esc(l.path)}${l.queryString ? `<span style="color:#64748b">${esc(l.queryString)}</span>` : ''}</td>
+          <td>${statusBadge(l.statusCode)}</td>
+          <td class="num">${l.durationMs} ms</td>
+          <td>${esc(l.clientIp || '')}</td>
+          <td>${esc(l.callerName || l.authType || '')}</td>
+          <td style="font-family:Consolas,monospace;color:#94a3b8;">${esc((l.traceId || '').slice(0, 18))}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="8" class="empty">Không có dữ liệu phù hợp</td></tr>';
+    $('histTableBody').querySelectorAll('tr[data-idx]').forEach(tr => {
+      tr.onclick = () => showDetail(items[Number(tr.dataset.idx)]);
+    });
+  }
+
+  // Events
+  $('btnLogin').onclick = async () => {
+    const val = $('apiKeyInput').value.trim();
+    if (!val) return;
+    apiKey = val;
+    $('authError').classList.add('hidden');
+    try {
+      await initDashboard();
+      sessionStorage.setItem(KEY_STORAGE, apiKey);
+    } catch (e) {
+      apiKey = '';
+      $('authError').textContent = e.message;
+      $('authError').classList.remove('hidden');
+    }
+  };
+  $('apiKeyInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
+
+  $('btnLogout').onclick = () => {
+    if (streamAbort) streamAbort.abort();
+    apiKey = '';
+    sessionStorage.removeItem(KEY_STORAGE);
+    $('app').classList.add('hidden');
+    $('authScreen').classList.remove('hidden');
+    $('apiKeyInput').value = '';
+  };
+
+  $('btnPause').onclick = () => {
+    paused = !paused;
+    $('btnPause').textContent = paused ? 'Tiếp tục' : 'Tạm dừng';
+  };
+  $('btnClearLive').onclick = () => { liveLogs = []; renderLiveTable(); updateKpisAndTop(); };
+  ['liveMethod', 'liveStatus', 'liveKeyword'].forEach(id => $(id).addEventListener('input', renderLiveTable));
+
+  $('tabLive').onclick = () => {
+    $('tabLive').classList.add('active'); $('tabHistory').classList.remove('active');
+    $('viewLive').classList.remove('hidden'); $('viewHistory').classList.add('hidden');
+  };
+  $('tabHistory').onclick = () => {
+    $('tabHistory').classList.add('active'); $('tabLive').classList.remove('active');
+    $('viewHistory').classList.remove('hidden'); $('viewLive').classList.add('hidden');
+    loadHistory(1).catch(e => alert(e.message));
+  };
+  $('histRange').onchange = () => loadHistory(1).catch(e => alert(e.message));
+  $('btnSearchHist').onclick = () => loadHistory(1).catch(e => alert(e.message));
+  $('btnPrevPage').onclick = () => { if (histPage > 1) loadHistory(histPage - 1); };
+  $('btnNextPage').onclick = () => { if (histPage < histTotalPages) loadHistory(histPage + 1); };
+  $('btnCloseModal').onclick = () => $('detailModal').classList.add('hidden');
+  $('detailModal').onclick = e => { if (e.target === $('detailModal')) $('detailModal').classList.add('hidden'); };
+
+  setInterval(() => { if (apiKey && !$('viewLive').classList.contains('hidden')) updateKpisAndTop(); }, 2000);
+
+  if (apiKey) {
+    initDashboard().catch(() => {
+      apiKey = '';
+      sessionStorage.removeItem(KEY_STORAGE);
+    });
+  }
+})();
+</script>
+</body>
+</html>

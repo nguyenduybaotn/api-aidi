@@ -1,0 +1,6 @@
+@API_AIDI_HostAddress = http://localhost:5149
+
+GET {{API_AIDI_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

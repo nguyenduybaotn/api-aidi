@@ -1,0 +1,32 @@
+## .NET build & publish outputs
+bin/
+obj/
+publish/
+publish-selfcontained/
+out/
+artifacts/
+
+## IDE & OS files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.DS_Store
+Thumbs.db
+
+## Logs & temporary files
+*.log
+scratch/
+*.tmp
+*.zip
+app_offline.htm
+
+## Sensitive configuration (never commit real secrets)
+appsettings.json
+appsettings.Development.json
+appsettings.*.local.json
+.env
+.env.*
